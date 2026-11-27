@@ -440,6 +440,21 @@
     <div id="length-select">
       <h2>Wortlänge wählen</h2>
       <p>Wähle, wie viele Buchstaben das Wort haben soll</p>
+      <label for="category-select" style="display:block;text-align:left;margin:0 0 8px;color:var(--muted);font-weight:600;">Kategorie</label>
+      <select id="category-select" style="width:100%;padding:14px 12px;margin-bottom:18px;border-radius:12px;border:1px solid rgba(177,78,255,.45);background:var(--card);color:white;font-size:1rem;">
+        <option value="ALLE">Alle Kategorien</option>
+        <option value="Tiere">Tiere</option>
+        <option value="Essen & Trinken">Essen & Trinken</option>
+        <option value="Natur & Wetter">Natur & Wetter</option>
+        <option value="Körper & Gesundheit">Körper & Gesundheit</option>
+        <option value="Kleidung">Kleidung</option>
+        <option value="Haushalt">Haushalt</option>
+        <option value="Fahrzeuge & Verkehr">Fahrzeuge & Verkehr</option>
+        <option value="Berufe">Berufe</option>
+        <option value="Gebäude & Orte">Gebäude & Orte</option>
+        <option value="Technik & Freizeit">Technik & Freizeit</option>
+      </select>
+      <p id="data-status" style="font-size:.82rem;margin:0 0 16px;">Lade Wordfinity-Rätsel …</p>
       <div class="length-grid" id="length-buttons"></div>
       <button class="start-btn" onclick="startWordle()">Spiel starten</button>
     </div>
@@ -467,6 +482,37 @@
       12: ["COMPUTER","SCHÜLER","FAMILIE","SCHWESTER","MÄDCHEN","GARTEN","WURZEL","FRUCHT","GEMÜSE","WASSER","KAFFEE","ZUCKER","PFEFFER","BUTTER","FLEISCH","NUDELN","KUCHEN","SCHOKOLADE","BONBON","WOHNUNG","BALKON","TERRASSE","KELLER","TREPPE","EINGANG","AUSGANG","ZIMMER","ARBEIT","KOLLEGE","KUNDE","PROJEKT","TERMIN","MEETING","EMAIL","BRIEF","PAKET","URLAUB","REISE","HOTEL","STRAND","SONNE","WOLKE","REGEN","SCHNEE","STURM","HITZE","KÄLTE","FRÜHLING","SOMMER","HERBST","WINTER","FRÜHSTÜCK","MITTAG","ABEND","NACHT","MORGEN","GESUNDHEIT","KRANKHEIT","ARZT","KRANKENHAUS","MEDIZIN","TABLETTE","IMPFUNG","SPORT","FUSSBALL","HANDBALL","VOLLEYBALL","BASKETBALL","TENNIS","SCHWIMMEN","LAUFEN","RADFAHREN","FERNSEHER","TELEFON","SMARTPHONE","TABLET","NOTEBOOK","TASTATUR","MAUS","BILDSCHIRM","DRUCKER","SCANNER","INTERNET","WEBSITE","HOMEPAGE","BROWSER","SUCHMASCHINE","SOCIALMEDIA","NACHRICHTEN","ZEITUNG","ZEITSCHRIFT","MAGAZIN","ARTIKEL","REPORTAGE","INTERVIEW","KOMMENTAR","FERNSEHSENDER","RADIOSENDER","PODCAST","STREAMING","NETFLIX","YOUTUBE","INSTAGRAM","TIKTOK","FACEBOOK","TWITTER"]
     };
 
+    // Wordfinity-Daten: Zielwörter und Kategorien werden aus dem Daten-Repository geladen.
+    const PUZZLE_INDEX_URL = "https://dinaj-1992.github.io/wordfinity-daten/puzzle-index.json";
+    let puzzleIndex = [];
+    let puzzleIndexPromise = null;
+
+    async function loadPuzzleIndex() {
+      if (puzzleIndex.length) return puzzleIndex;
+      if (!puzzleIndexPromise) {
+        puzzleIndexPromise = fetch(PUZZLE_INDEX_URL)
+          .then(response => {
+            if (!response.ok) throw new Error("Daten konnten nicht geladen werden");
+            return response.json();
+          })
+          .then(data => {
+            if (!Array.isArray(data)) throw new Error("Ungültiges Rätselverzeichnis");
+            puzzleIndex = data.filter(item => item && item.zielwort && item.kategorie);
+            const status = document.getElementById("data-status");
+            if (status) status.textContent = puzzleIndex.length.toLocaleString("de-DE") + " Wordfinity-Rätsel aus 10 Kategorien geladen.";
+            return puzzleIndex;
+          })
+          .catch(error => {
+            puzzleIndexPromise = null;
+            const status = document.getElementById("data-status");
+            if (status) status.textContent = "Wordfinity-Daten gerade nicht erreichbar – lokale Wörter werden verwendet.";
+            console.error("Wordfinity-Daten:", error);
+            return [];
+          });
+      }
+      return puzzleIndexPromise;
+    }
+
     // Aktueller Zustand
     let selectedLength = 5;
     let secretWord = "";
@@ -481,6 +527,7 @@
       document.getElementById("home").style.display = "none";
       document.getElementById("wordle").style.display = "block";
       resetToLengthSelect();
+      loadPuzzleIndex();
     }
 
     function backToHome() {
@@ -513,13 +560,22 @@
       }
     }
 
-    function startWordle() {
-      const list = WORDS[selectedLength];
+    async function startWordle() {
+      const data = await loadPuzzleIndex();
+      const category = document.getElementById("category-select").value;
+      const matchingPuzzles = data.filter(item =>
+        (category === "ALLE" || item.kategorie === category) &&
+        item.zielwort.length === selectedLength
+      );
+      const list = matchingPuzzles.length
+        ? matchingPuzzles.map(item => item.zielwort.toLocaleUpperCase("de-DE"))
+        : (!data.length ? WORDS[selectedLength] : []);
+
       if (!list || list.length === 0) {
-        alert("Für diese Länge gibt es noch zu wenige Wörter.");
+        alert("Für diese Kategorie gibt es keine Zielwörter mit " + selectedLength + " Buchstaben. Bitte wähle eine andere Länge oder Kategorie.");
         return;
       }
-      secretWord = list[Math.floor(Math.random() * list.length)].toUpperCase();
+      secretWord = list[Math.floor(Math.random() * list.length)];
       currentRow = 0;
       currentTile = 0;
       gameOver = false;
